@@ -27,10 +27,6 @@ on:
         type: string
         required: false
 
-env:
-  SERUM_VERSION: "3.0.0"
-  ZEDMD_VERSION: "0.11.0"
-
 jobs:
   test:
     strategy:
@@ -88,7 +84,7 @@ jobs:
         shell: pwsh
         env:
           PACKAGE_VERSION: ${{ steps.ver.outputs.version }}
-        run: ./build-nuget/pack.ps1 -Version "$env:PACKAGE_VERSION" -SerumVersion "$env:SERUM_VERSION" -ZedmdVersion "$env:ZEDMD_VERSION" -SkipFetch
+        run: ./build-nuget/pack.ps1 -Version "$env:PACKAGE_VERSION" -SkipFetch
 
       - uses: actions/upload-artifact@v4
         with:
