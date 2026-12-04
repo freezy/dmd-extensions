@@ -46,7 +46,7 @@ namespace LibDmd.Input.ScreenGrabber
 					.Interval(TimeSpan.FromMilliseconds(1000 / FramesPerSecond))
 					.Select(x => CaptureImage())
 					.Select(bmp => enabledProcessors.Aggregate(bmp, (currentBmp, processor) => processor.Process(currentBmp)))
-					.Select(bmp => !DestinationDimensions.IsFlat ? TransformationUtil.Transform(bmp, DestinationDimensions, ResizeMode.Stretch, false, false) : bmp)
+					.Select(bmp => !DestinationDimensions.IsFlat ? TransformationUtil.Transform(bmp, DestinationDimensions, ResizeMode.Stretch, false, false, 0) : bmp)
 					.Select(bmp => _frame.Update(bmp))
 					.Publish()
 					.RefCount()

@@ -6,9 +6,14 @@ using LibDmd.Output.Virtual.AlphaNumeric;
 
 namespace LibDmd.Common
 {
-	public partial class VirtualAlphaNumericDisplay
+	public partial class VirtualAlphaNumericDisplay: VirtualDisplay
 	{
 		public override IVirtualControl VirtualControl => AlphaNumericDisplay;
+
+		// This has to be defined here because SetPortrait is defined as an abstract
+		// member in the inherited class VirtualDisplay.  Maybe we will use it someday
+		// when we get around to doing alphanumeric transformations.
+		protected override void SetPortrait(bool portrait) { }
 
 		private readonly Action<int> _toggleSettings;
 

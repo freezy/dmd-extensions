@@ -467,6 +467,7 @@
     <Compile Include="Output\IGray8Destination.cs" />
     <Compile Include="Output\IMultiSizeDestination.cs" />
     <Compile Include="Output\IRgb565Destination.cs" />
+    <Compile Include="Output\IRotatableDestination.cs" />
     <Compile Include="Output\Network\NetworkStream.cs" />
     <Compile Include="Output\Network\WebsocketSerializer.cs" />
     <Compile Include="Output\Pin2Dmd\Pin2DmdBase.cs" />

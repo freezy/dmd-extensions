@@ -21,8 +21,8 @@ namespace LibDmd.Input.FileSystem
 		{
 			_frames = new BehaviorSubject<DmdFrame>(_dmdFrame.Update(bmp.Dimensions(), ImageUtil.ConvertToGray2(bmp).Data, 2));
 		}
-	}	
-	
+	}
+
 	public class ImageSourceGray4 : ImageSource, IGray4Source
 	{
 		DmdFrame _dmdFrame = new DmdFrame();
@@ -36,7 +36,7 @@ namespace LibDmd.Input.FileSystem
 			_frames = new BehaviorSubject<DmdFrame>(_dmdFrame.Update(bmp.Dimensions(), ImageUtil.ConvertToGray4(bmp), 4));
 		}
 	}
-	
+
 	public class ImageSourceColoredGray2 : ImageSource, IColoredGray2Source
 	{
 		public IObservable<ColoredFrame> GetColoredGray2Frames() => _frames;
@@ -53,7 +53,7 @@ namespace LibDmd.Input.FileSystem
 			_frames = new BehaviorSubject<ColoredFrame>(frame);
 		}
 	}
-	
+
 	public class ImageSourceColoredGray4 : ImageSource, IColoredGray4Source
 	{
 		public IObservable<ColoredFrame> GetColoredGray4Frames() => _frames;
@@ -68,8 +68,8 @@ namespace LibDmd.Input.FileSystem
 				ImageUtil.ConvertToGray4(bmp),
 				new[] {
 					Colors.Black, Colors.Blue, Colors.Purple, Colors.DimGray,
-					Colors.Green, Colors.Brown, Colors.Red, Colors.Gray, 
-					Colors.Tan, Colors.Orange, Colors.Yellow, Colors.LightSkyBlue, 
+					Colors.Green, Colors.Brown, Colors.Red, Colors.Gray,
+					Colors.Tan, Colors.Orange, Colors.Yellow, Colors.LightSkyBlue,
 					Colors.Cyan, Colors.LightGreen, Colors.Pink, Colors.White,
 				}
 			);
@@ -120,6 +120,9 @@ namespace LibDmd.Input.FileSystem
 
 		public ImageSourceBitmap(BitmapSource bmp)
 		{
+			if (bmp.CanFreeze) {
+				bmp.Freeze();
+			}
 			_frames = new BehaviorSubject<BmpFrame>(new BmpFrame(bmp));
 		}
 

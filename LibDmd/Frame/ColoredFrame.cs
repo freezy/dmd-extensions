@@ -38,9 +38,9 @@ namespace LibDmd
 			BitLength = palette.Length.GetBitLength();
 			Palette = palette;
 
-			#if DEBUG
+#if DEBUG
 			AssertData();
-			#endif
+#endif
 		}
 
 		public ColoredFrame(DmdFrame frame, Color color)
@@ -50,9 +50,9 @@ namespace LibDmd
 			BitLength = frame.BitLength;
 			Palette = ColorUtil.GetPalette(new[] { Colors.Black, color }, frame.NumColors);
 
-			#if DEBUG
+#if DEBUG
 			AssertData();
-			#endif
+#endif
 		}
 
 		public ColoredFrame(DmdFrame frame, params Color[] palette)
@@ -62,9 +62,9 @@ namespace LibDmd
 			BitLength = frame.BitLength;
 			Palette = palette;
 
-			#if DEBUG
+#if DEBUG
 			AssertData();
-			#endif
+#endif
 		}
 
 		#endregion
@@ -77,9 +77,9 @@ namespace LibDmd
 			BitLength = palette.Length.GetBitLength();
 			Palette = palette;
 
-			#if DEBUG
+#if DEBUG
 			AssertData();
-			#endif
+#endif
 			return this;
 		}
 
@@ -87,9 +87,9 @@ namespace LibDmd
 		{
 			Data = data;
 
-			#if DEBUG
+#if DEBUG
 			AssertData();
-			#endif
+#endif
 			return this;
 		}
 
@@ -102,9 +102,9 @@ namespace LibDmd
 			Array.Copy(frame.Palette, palette, frame.Palette.Length);
 			Palette = palette;
 
-			#if DEBUG
+#if DEBUG
 			AssertData();
-			#endif
+#endif
 		}
 
 		#endregion
@@ -200,16 +200,23 @@ namespace LibDmd
 		/// Downscaling is done depending on the render graph's `Resize` setting.
 		/// </remarks>
 		/// <param name="renderGraph">Render graph reference to retrieve flipping and resizing config</param>
-		/// <param name="fixedDest">If not null, the fixed destination we're transforming for.</param>
-		/// <param name="multiDest">If not null, the multi-res destination we're transforming for.</param>
+		/// <param name="dest">The destination we're transforming for.</param>
+		/// <param name="targetDim">The destination dimensions we're transforming to.</param>
 		/// <returns>This frame, transformed.</returns>
-		public ColoredFrame Transform(RenderGraph renderGraph, IFixedSizeDestination fixedDest, IMultiSizeDestination multiDest)
+		public ColoredFrame Transform(RenderGraph renderGraph, IDestination dest, Dimensions targetDim)
 		{
-			var targetDim = GetTargetDimensions(fixedDest, multiDest);
+			var rotatableDest = dest as IRotatableDestination;
+			int rotation = rotatableDest?.Rotation ?? 0;
 
-			// for dynamic or equal target dimensions, just flip
-			if (targetDim == Dimensions.Dynamic || targetDim == Dimensions) {
-				return Update(TransformationUtil.Flip(Dimensions, BytesPerPixel, Data, renderGraph.FlipHorizontally, renderGraph.FlipVertically));
+			if (targetDim == Dimensions.Dynamic) {
+				var multiDest = dest as IMultiSizeDestination;
+				targetDim = multiDest != null ? GetTargetDimensions(multiDest) : Dimensions;
+			}
+
+			if (rotation == 0 && Dimensions == targetDim) {
+				// just flip
+				Data = TransformationUtil.Flip(Dimensions, BytesPerPixel, Data, renderGraph.FlipHorizontally, renderGraph.FlipVertically);
+				return this;
 			}
 
 			// // if we need to scale down by factor 2, do it here more efficiently
@@ -220,10 +227,13 @@ namespace LibDmd
 #if !LIBDMD_CORE
 			// otherwise, convert to grayscale bitmap, transform, convert back.
 			var bmp = ConvertToBitmapWithoutColors();
-			var transformedBmp = TransformationUtil.Transform(bmp, targetDim, renderGraph.Resize, renderGraph.FlipHorizontally, renderGraph.FlipVertically);
-			var transformedData = ConvertFromBitmapWithoutColors(transformedBmp);
+			var transformedBmp = TransformationUtil.Transform(bmp, targetDim, renderGraph.Resize,
+				renderGraph.FlipHorizontally, renderGraph.FlipVertically, rotation);
 
-			Update(targetDim, transformedData);
+			var transformedData = ConvertFromBitmapWithoutColors(transformedBmp);
+			var transformedDim = new Dimensions(transformedBmp.PixelWidth, transformedBmp.PixelHeight);
+
+			Update(transformedDim, transformedData);
 
 			return this;
 #else
@@ -326,8 +336,8 @@ namespace LibDmd
 				return true;
 			}
 			return a.Dimensions == b.Dimensions
-			       && PaletteEquals(a.Palette, b.Palette)
-			       && FrameUtil.CompareBuffersFast(a.Data, b.Data);
+				   && PaletteEquals(a.Palette, b.Palette)
+				   && FrameUtil.CompareBuffersFast(a.Data, b.Data);
 		}
 
 		private static bool PaletteEquals(IReadOnlyList<Color> a, IReadOnlyList<Color> b)

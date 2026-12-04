@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 #if !LIBDMD_CORE
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -77,19 +77,26 @@ namespace LibDmd.Frame
 		/// <returns>Gray4 frame</returns>
 		public DmdFrame ConvertToGray4() => new DmdFrame(Dimensions, ImageUtil.ConvertToGray4(Bitmap), 4);
 
-		public BmpFrame Transform(RenderGraph renderGraph, IFixedSizeDestination fixedDest, IMultiSizeDestination multiDest)
+		public BmpFrame Transform(RenderGraph renderGraph, IDestination dest, Dimensions targetDim)
 		{
-			var targetDim = GetTargetDimensions(fixedDest, multiDest);
-			var mustResize = targetDim != Dimensions.Dynamic && Dimensions != targetDim;
-			if (!mustResize && !renderGraph.FlipHorizontally && !renderGraph.FlipVertically) {
+			var rotatableDest = dest as IRotatableDestination;
+			int rotation = rotatableDest?.Rotation ?? 0;
+
+			if (targetDim == Dimensions.Dynamic) {
+				var multiDest = dest as IMultiSizeDestination;
+				targetDim = multiDest != null ? GetTargetDimensions(multiDest) : Dimensions;
+			}
+
+			if (rotation == 0 && targetDim == Dimensions && !renderGraph.FlipHorizontally && !renderGraph.FlipVertically) {
 				return this;
 			}
-			return Transform(targetDim, renderGraph.Resize, renderGraph.FlipHorizontally, renderGraph.FlipVertically);
+			return Transform(targetDim, renderGraph.Resize, renderGraph.FlipHorizontally, renderGraph.FlipVertically, rotation);
 		}
 
-		private BmpFrame Transform(Dimensions dim, ResizeMode resize, bool flipHorizontally, bool flipVertically)
+		private BmpFrame Transform(Dimensions dim, ResizeMode resize, bool flipHorizontally, bool flipVertically, int rotation)
 		{
-			Bitmap = TransformationUtil.Transform(Bitmap, dim, resize, flipHorizontally, flipVertically);
+			Bitmap = TransformationUtil.Transform(Bitmap, dim, resize, flipHorizontally, flipVertically, rotation);
+			Dimensions = Bitmap.Dimensions();
 			return this;
 		}
 
@@ -151,16 +158,16 @@ namespace LibDmd.Frame
 		public override string ToString() => ConvertToRgb24().ToString();
 	}
 #else
-	/// <summary>
-	/// Cross-platform (LibDmd.Core) compile-stub for <see cref="BmpFrame"/>.
-	///
-	/// The WPF/<c>System.Drawing</c> bitmap pipeline isn't ported. No core source or
-	/// destination implements <c>IBitmapSource</c>/<c>IBitmapDestination</c>, so the
-	/// RenderGraph branches that would call these methods are dead (the <c>as</c> casts
-	/// are always null). The signatures are kept so RenderGraph compiles unchanged; the
-	/// bodies throw to make any accidental use obvious.
-	/// </summary>
-	public class BmpFrame : BaseFrame, ICloneable
+		/// <summary>
+		/// Cross-platform (LibDmd.Core) compile-stub for <see cref="BmpFrame"/>.
+		///
+		/// The WPF/<c>System.Drawing</c> bitmap pipeline isn't ported. No core source or
+		/// destination implements <c>IBitmapSource</c>/<c>IBitmapDestination</c>, so the
+		/// RenderGraph branches that would call these methods are dead (the <c>as</c> casts
+		/// are always null). The signatures are kept so RenderGraph compiles unchanged; the
+		/// bodies throw to make any accidental use obvious.
+		/// </summary>
+		public class BmpFrame : BaseFrame, ICloneable
 	{
 		private const string NotSupported = "Bitmap frames are not supported in LibDmd.Core (no bitmap source/destination is wired up).";
 
@@ -169,7 +176,7 @@ namespace LibDmd.Frame
 		public DmdFrame ConvertToGray2() => throw new NotSupportedException(NotSupported);
 		public DmdFrame ConvertToGray4() => throw new NotSupportedException(NotSupported);
 
-		public BmpFrame Transform(RenderGraph renderGraph, IFixedSizeDestination fixedDest, IMultiSizeDestination multiDest)
+		public BmpFrame Transform(RenderGraph renderGraph, IDestination dest, Dimensions targetDim)
 			=> throw new NotSupportedException(NotSupported);
 
 		public BmpFrame TransformHdScaling(IFixedSizeDestination fixedDest, ScalerMode scalerMode)
