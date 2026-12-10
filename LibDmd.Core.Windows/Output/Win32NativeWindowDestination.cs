@@ -236,7 +236,10 @@ namespace LibDmd.Output.NativeWindow
 		private void WindowThreadMain()
 		{
 			NativeWindowClass.Register();
-			var style = WS_POPUP | WS_THICKFRAME | WS_VISIBLE;
+			// Created hidden and shown below without activating it. A window created visible is activated, which
+			// takes the keyboard focus from the host's window as soon as a display starts, and minimizes a host
+			// that is in exclusive fullscreen.
+			var style = WS_POPUP | WS_THICKFRAME;
 			_hwnd = CreateWindowEx(
 				_stayOnTop ? WS_EX_TOPMOST : 0,
 				NativeWindowClass.ClassName,
@@ -264,6 +267,7 @@ namespace LibDmd.Output.NativeWindow
 			if (_disposed) {
 				PostMessage(_hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
 			} else {
+				SetWindowPos(_hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
 				RequestPaint();
 			}
 
@@ -534,6 +538,9 @@ namespace LibDmd.Output.NativeWindow
 		private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
 		private const int IDC_ARROW = 32512;
 		private const int SWP_NOACTIVATE = 0x0010;
+		private const int SWP_NOMOVE = 0x0002;
+		private const int SWP_NOSIZE = 0x0001;
+		private const int SWP_NOZORDER = 0x0004;
 		private const int SWP_SHOWWINDOW = 0x0040;
 		private const int WM_CLOSE = 0x0010;
 		private const int WM_CONFIGURE_RENDER_STYLE = 0x8003;
