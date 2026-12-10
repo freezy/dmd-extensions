@@ -6,7 +6,8 @@
 #
 # Env overrides: SERUM_VERSION, ZEDMD_VERSION, RIDS
 #
-# Requires: bash 4+, curl, unzip, tar. Runs on Linux/macOS and on Windows via Git Bash.
+# Requires: bash 4+, curl, tar, and for the zip archives Windows' own tar.exe, unzip, bsdtar or python3.
+# Runs on Linux/macOS and on Windows via Git Bash.
 #
 set -euo pipefail
 
@@ -34,10 +35,49 @@ zedmd_asset() { case "$1" in
   linux-x64) echo "linux-x64.tar.gz" ;;
   *) echo "" ;; esac; }
 
+# The tools are looked for before anything is downloaded. A runner image can lose one from one week to
+# the next (the Git Bash of windows-latest came without unzip from image 20261207 on), and the '|| true'
+# on tar below would turn a missing tar into an empty folder.
+for tool in curl tar find; do
+  command -v "$tool" >/dev/null 2>&1 || { echo "fetch-natives.sh needs $tool, which isn't on the PATH." >&2; exit 1; }
+done
+
+# What unpacks a zip, if one of the requested archives is one: a tool of the system where there is one,
+# not one that an image happens to carry. On Windows that is its own tar.exe, a bsdtar, which reads zip;
+# the tar of Git Bash is GNU tar and doesn't.
+ZIP_EXTRACTOR=""
+WINDOWS_TAR="${SYSTEMROOT:-${WINDIR:-}}/System32/tar.exe"
+for rid in $RIDS; do
+  case "$(serum_asset "$rid") $(zedmd_asset "$rid")" in *.zip*) ;; *) continue ;; esac
+  if [ -n "${SYSTEMROOT:-${WINDIR:-}}" ] && [ -x "$WINDOWS_TAR" ]; then ZIP_EXTRACTOR=windows-tar
+  elif command -v unzip >/dev/null 2>&1; then ZIP_EXTRACTOR=unzip
+  elif command -v bsdtar >/dev/null 2>&1; then ZIP_EXTRACTOR=bsdtar
+  elif command -v python3 >/dev/null 2>&1; then ZIP_EXTRACTOR=python3
+  else
+    echo "fetch-natives.sh can't extract the zip archives of $rid here: it needs Windows' own tar.exe, unzip, bsdtar or python3." >&2
+    exit 1
+  fi
+  echo "zip archives are extracted with $ZIP_EXTRACTOR"
+  break
+done
+
+# a path as a Windows program takes it, without relying on Git Bash converting the argument
+windows_path() { cygpath -m "$1" 2>/dev/null || echo "$1"; }
+
+unzip_archive() { # archive destdir
+  case "$ZIP_EXTRACTOR" in
+    windows-tar) "$WINDOWS_TAR" -xf "$(windows_path "$1")" -C "$(windows_path "$2")" ;;
+    unzip)       unzip -o -q "$1" -d "$2" ;;
+    bsdtar)      bsdtar -xf "$1" -C "$2" ;;
+    python3)     python3 -m zipfile -e "$1" "$2" ;;
+    *) echo "no zip extractor was chosen for $1" >&2; exit 1 ;;
+  esac
+}
+
 extract() { # archive destdir
   mkdir -p "$2"
   case "$1" in
-    *.zip)    unzip -o -q "$1" -d "$2" ;;
+    *.zip)    unzip_archive "$1" "$2" ;;
     # '|| true': Git Bash on Windows can't create the tarball's symlinks; the real (versioned)
     # files still extract, which is all copy_libs needs. On Linux/macOS CI this is lossless.
     *.tar.gz) tar -xzf "$1" -C "$2" 2>/dev/null || true ;;
