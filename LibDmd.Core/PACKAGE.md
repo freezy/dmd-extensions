@@ -6,7 +6,7 @@ The cross-platform (WPF-free) core of [dmd-extensions](https://github.com/freezy
 It contains:
 
 - the reactive **frame pipeline** (`RenderGraph`),
-- **Serum** (`.cRZ`) and pure-C# **VNI/PAL** colorization,
+- **Serum** (`.cROMc`) and pure-C# **VNI/PAL** colorization,
 - **ZeDMD**, **PinDMD3** and **Pixelcade** output devices.
 
 ## Native binaries

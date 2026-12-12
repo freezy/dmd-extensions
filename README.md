@@ -556,38 +556,44 @@ files.
 Depending on the source, the game folders and colorization files are named differently:
 
 - In VPM, the game folders are named after the ROM name (e.g. `cp_16` for Champion Pub).
-- Serum files can be named anything, but must have the `.cRZ` extension.
+- For Serum, use a v2 colorization named after the game folder, for example `cp_16/cp_16.cROMc`.
 - VNI/PAL/PAC files can be named anything, but must have the `.vni`/`.pal`/`.pac` extension.
 - In Pinball Arcade and Pinball FX3, the games have different names. Scroll down for [a list of game names](#game-names)
   at the time of writing.
 
-For example, a structure for Champion Pub for all games and all color formats, could look like this (note that if both
-a `.cRZ` and VNI/PAL/PAC files are present in the same game folder, the `.cRZ` file will be used):
+The bundled [libserum 3.0.0](https://github.com/PPUC/libserum/releases/tag/v3.0.0) loads only `.cROMc` files.
+If you have a `.cRZ`, `.cROM`, or Serum v1 colorization, get a compatible `.cROMc` from its author.
+Renaming an older file won't convert it. Scenes and scaling settings are now part of the colorization.
+The library adds a 30-second delay when loading an unsigned file exported in the new 3.0 format.
+This delay does not apply to compatible files from libserum 2.8.2.
+
+For example, these are the folders for Champion Pub. A successfully loaded Serum colorization takes
+priority over VNI/PAL/PAC files in the same folder.
+
 ```
 altcolor
 ├── cp_16
-│   ├── ChampionPub.cRZ
+│   ├── cp_16.cROMc
 │   ├── pin2dmd.pal
 │   └── pin2dmd.vni
 ├── ChampionPub
-│   ├── ChampionPub.cRZ
+│   ├── ChampionPub.cROMc
 │   ├── pin2dmd.pal
 │   └── pin2dmd.vni
 ├── BALLY_Champion_Pub
-│   ├── ChampionPub.cRZ
+│   ├── BALLY_Champion_Pub.cROMc
 │   ├── pin2dmd.pal
-│   ├── pin2dmd.vni
+│   └── pin2dmd.vni
 └── 121
-    ├── ChampionPub.cRZ
+    ├── 121.cROMc
     ├── pin2dmd.pal
     └── pin2dmd.vni
 ```
 
-*Not about Serum*: The [library that does Serum colorization](https://github.com/zesinger/libserum) (`serum.dll`) is 
-bundled with `DmdDevice.dll` and `dmdext.exe`. However, you can also replace this library with a newer version if you wish.
-To do that, download the latest DLL from [here](https://github.com/zesinger/libserum/releases) and place it alongside
-with `DmdDevice.dll` or `dmdext.exe`. Note that this might break compatibility, so check your log if Serum suddenly stops
-working.
+To override the bundled library, download the matching Windows DLL from the
+[libserum releases](https://github.com/PPUC/libserum/releases). Place `serum.dll` (32-bit) or
+`serum64.dll` (64-bit) alongside the corresponding DmdDevice DLL or `dmdext.exe`.
+Check the log if Serum stops working after an update.
 
 #### Plugin Configuration
 
