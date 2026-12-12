@@ -55,7 +55,7 @@ namespace LibDmd.Converter.Serum
 		public uint ntriggers; // number of triggers in the Serum file
 		public uint triggerID; // return 0xffff if no trigger for that frame, the ID of the trigger if one is set for that frame
 		public uint frameID; // for CDMD ingame tester
-		public ushort rotationtimer;
+		public uint rotationtimer;
 
 		public bool Has32PFrame => Width32 > 0;
 		public bool Has64PFrame => Width64 > 0;

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Windows.Media;
 using LibDmd.Common;
 using LibDmd.Converter.Plugin;
@@ -25,30 +26,34 @@ namespace LibDmd.Converter.Vni
 			}
 
 			var altColorDir = new DirectoryInfo(Path.Combine(_altcolorPath, gameName));
-			var serumFileCRZ = PathUtil.GetLastCreatedFile(altColorDir, "cRZ");
-			var serumFileCROM = PathUtil.GetLastCreatedFile(altColorDir, "cROM");
-			var serumFileCROMC = PathUtil.GetLastCreatedFile(altColorDir, "cROMc");
-			if (serumFileCRZ != null || serumFileCROM != null || serumFileCROMC != null) {
-				var serumPath = serumFileCROMC != null ? serumFileCROMC.FullName : (serumFileCROM != null ? serumFileCROM.FullName : serumFileCRZ.FullName);
-				try {
-					var serum = new Serum.Serum(_altcolorPath, gameName, scalerMode);
-					if (serum.IsLoaded) {
-						Logger.Info($"[serum] Serum colorizer v{Serum.Serum.GetVersion()} initialized.");
-						Logger.Info($"[serum] Loaded {serum.ColorizationVersion} colorization at {serumPath}.");
-						Analytics.Instance.SetColorizer("Serum");
-						return serum;
-					}
-					Logger.Warn($"[serum] Found Serum coloring file at {serumPath}, but could not load colorizer.");
-
-				} catch (Exception e) {
-					Logger.Warn(e, "[serum] Error initializing colorizer: {0}", e.Message);
-					Analytics.Instance.ClearColorizer();
-				}
-			} else {
-				Logger.Info($"[serum] No colorization found at {altColorDir.FullName}...");
+			var serumName = gameName + ".cROMc";
+			var serumPath = altColorDir.Exists
+				? altColorDir.EnumerateFiles()
+					.FirstOrDefault(file => file.Name.Equals(serumName, StringComparison.OrdinalIgnoreCase))?.FullName
+				: null;
+			if (serumPath == null) {
+				Logger.Info($"[serum] No {serumName} found in {altColorDir.FullName}.");
 				Analytics.Instance.ClearColorizer();
+				return null;
 			}
 
+			try {
+				Logger.Info($"[serum] Loading {serumPath}. Unsigned files in the 3.0 format take 30 seconds longer to load.");
+				var serum = new Serum.Serum(_altcolorPath, gameName, scalerMode);
+				if (serum.IsLoaded) {
+					Logger.Info($"[serum] Serum colorizer v{Serum.Serum.GetVersion()} initialized.");
+					Logger.Info($"[serum] Loaded {serum.ColorizationVersion} colorization at {serumPath}.");
+					Analytics.Instance.SetColorizer("Serum");
+					return serum;
+				}
+				serum.Dispose();
+				Logger.Warn($"[serum] Could not load {serumPath}. Check that it is a Serum v2 colorization compatible with libserum 3.");
+
+			} catch (Exception e) {
+				Logger.Warn(e, "[serum] Error initializing colorizer: {0}", e.Message);
+			}
+
+			Analytics.Instance.ClearColorizer();
 			return null;
 		}
 

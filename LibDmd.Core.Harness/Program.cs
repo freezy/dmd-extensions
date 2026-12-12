@@ -41,7 +41,7 @@ namespace LibDmd.Core.Harness
 			if (args.Length >= 2) {
 				TestSerumColorization(args[0], args[1]);
 			} else {
-				Console.WriteLine("(tip: pass <altcolorDir> <romName> to exercise Serum colorization from a .cRZ)");
+				Console.WriteLine("(tip: pass <altcolorDir> <romName> to exercise Serum colorization from a .cROMc)");
 			}
 
 			Console.WriteLine();
@@ -105,7 +105,7 @@ namespace LibDmd.Core.Harness
 			}
 		}
 
-		/// <summary>Optionally loads a real Serum colorization (.cRZ) to prove the converter end to end.</summary>
+		/// <summary>Optionally loads a real Serum colorization (.cROMc) to prove the converter end to end.</summary>
 		private static void TestSerumColorization(string altColorDir, string romName)
 		{
 			Console.WriteLine($"[4] Serum colorization - rom \"{romName}\" in \"{altColorDir}\":");
