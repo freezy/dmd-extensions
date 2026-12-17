@@ -251,7 +251,7 @@ namespace DmdExt.Common
 				IgnoreAspectRatio = config.VirtualDmd.IgnoreAr
 			};
 			var iniConfig = config as Configuration;
-			dmd.Setup(iniConfig, iniConfig?.GameName);
+			dmd.Setup(config, iniConfig?.GameName);
 			var thread = new Thread(() => {
 
 				// Create our context, and install it:
