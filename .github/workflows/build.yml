@@ -1,15 +1,18 @@
 name: Build and Package
 
-on: [push]
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-windows:
     runs-on: windows-latest
     permissions:
-      packages: write
+      actions: read
       contents: read
     strategy:
       matrix:
@@ -57,6 +60,7 @@ jobs:
         run: .\DllExport -action Restore -sln-file DmdExtensions.sln
 
       - name: Compute per-branch build number
+        if: github.ref_type == 'branch'
         id: branch_build
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -138,20 +142,26 @@ jobs:
           
           $assemblyFile = "VersionAssemblyInfo.cs"
           $fileContent = Get-Content $assemblyFile
-          $fileContent = replaceNumericVersion 'AssemblyVersion' $fileContent
-          $fileContent = replaceNumericVersion 'AssemblyFileVersion' $fileContent
-          $fileContent = replaceFullVersion 'AssemblyInformationalVersion' $fileContent
-          if (-not $env:GITHUB_REF.StartsWith("refs/tags/")) {
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($env:GITHUB_REF_NAME -cnotmatch '^v(?<number>[0-9]+\.[0-9]+\.[0-9]+)(?:-[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*)?$') {
+              throw "Expected a release tag like v2.5.1 or v2.5.1-rc.1."
+            }
+            $numericVersion = $Matches.number + '.0'
+            $version = $env:GITHUB_REF_NAME.Substring(1)
+            $fileContent = replaceAny 'AssemblyVersion' $numericVersion $fileContent
+            $fileContent = replaceAny 'AssemblyFileVersion' $numericVersion $fileContent
+            $fileContent = replaceAny 'AssemblyInformationalVersion' $version $fileContent
+            "version=$version" >> $env:GITHUB_OUTPUT
+          } else {
+            $fileContent = replaceNumericVersion 'AssemblyVersion' $fileContent
+            $fileContent = replaceNumericVersion 'AssemblyFileVersion' $fileContent
+            $fileContent = replaceFullVersion 'AssemblyInformationalVersion' $fileContent
             $fileContent = replaceAny 'AssemblyConfiguration' $env:GITHUB_SHA.Substring(0, 7) $fileContent
           }
           $fileContent | Set-Content "$assemblyFile"
 
-
-      - name: Build
+      - name: Build binaries and installer
         run: msbuild -t:rebuild /p:Platform=${{ matrix.platform }} /p:Configuration=${{ matrix.configuration }} DmdExtensions.sln
-
-      - name: Build installer
-        run: msbuild /p:Platform=${{ matrix.platform }} /p:Configuration=${{ matrix.configuration }} /p:SolutionDir="$env:GITHUB_WORKSPACE\" .\Installer\Installer.wixproj
 
       - name: Package portable bundle (folder)
         shell: pwsh
@@ -175,39 +185,18 @@ jobs:
           New-Item -ItemType Directory -Force -Path (Join-Path $bundleDir 'ini-template') | Out-Null
           Copy-Item "$env:GITHUB_WORKSPACE\PinMameDevice\DmdDevice.ini" -Destination (Join-Path $bundleDir 'ini-template\DmdDevice.ini') -Force
 
-          # data folder contents under a 'dmdext' subfolder
+          # Virtual DMD textures and the Future Pinball wrapper
           New-Item -ItemType Directory -Force -Path (Join-Path $bundleDir 'dmdext') | Out-Null
-          Copy-Item "$env:GITHUB_WORKSPACE\PinMameDevice\data\*" -Destination (Join-Path $bundleDir 'dmdext') -Recurse -Force
+          Copy-Item "$env:GITHUB_WORKSPACE\PinMameDevice\data\textures" -Destination (Join-Path $bundleDir 'dmdext') -Recurse -Force
+          New-Item -ItemType Directory -Force -Path (Join-Path $bundleDir 'Future Pinball') | Out-Null
+          Copy-Item "$env:GITHUB_WORKSPACE\LibDmd\Input\FutureDmd\OpenGL32.dll" -Destination (Join-Path $bundleDir 'Future Pinball') -Force
 
-      - name: Rename MSI to versioned filename
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $version = "${{ steps.set_version.outputs.version }}"
-          $root    = $env:GITHUB_WORKSPACE
-          $outDir  = Join-Path $root 'Installer\Builds'
-          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-
-          $searchRoots = @(
-            (Join-Path $root 'Installer\Builds'),
-            (Join-Path $root 'Installer\bin'),
-            (Join-Path $root 'Installer')
-          ) | Get-Unique
-
-          $candidates = foreach ($dir in $searchRoots) {
-            if (Test-Path $dir) { Get-ChildItem -Path $dir -Filter *.msi -File -Recurse -ErrorAction SilentlyContinue }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            Compress-Archive -Path (Join-Path $bundleDir '*') -DestinationPath "$bundleDir.zip" -Force
           }
 
-          if (-not $candidates) { throw "No MSI found under:`n  - $($searchRoots -join "`n  - ")" }
-
-          $msi    = $candidates | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
-          $target = Join-Path $outDir "dmdext-v$version-${{ matrix.platform }}.msi"
-
-          if ($msi.FullName -ieq $target) { exit 0 }
-          Copy-Item $msi.FullName $target -Force
-          if ($msi.FullName -ne $target) { Remove-Item $msi.FullName -Force }
-
       - name: Upload portable bundle (single zip by GitHub)
+        if: github.ref_type == 'branch'
         uses: actions/upload-artifact@v4
         with:
           name: dmdext-v${{ steps.set_version.outputs.version }}-${{ matrix.platform }}
@@ -216,9 +205,82 @@ jobs:
           if-no-files-found: error
 
       - name: Upload MSI (wrapped by GitHub)
+        if: github.ref_type == 'branch'
         uses: actions/upload-artifact@v4
         with:
           name: dmdext-v${{ steps.set_version.outputs.version }}-${{ matrix.platform }}-msi
           path: ${{ github.workspace }}\Installer\Builds\dmdext-v${{ steps.set_version.outputs.version }}-${{ matrix.platform }}.msi
           retention-days: 90
           if-no-files-found: error
+
+      - name: Stage release assets
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}
+          path: |
+            Installer/Builds/dmdext-v${{ steps.set_version.outputs.version }}-${{ matrix.platform }}.zip
+            Installer/Builds/dmdext-v${{ steps.set_version.outputs.version }}-${{ matrix.platform }}.msi
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+
+  draft-release:
+    if: github.ref_type == 'tag'
+    needs: build-windows
+    runs-on: ubuntu-latest
+    concurrency:
+      group: dmdext-draft-${{ github.ref }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+
+      - name: Attach ZIPs and MSIs to a draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          assets=( "release/dmdext-${GITHUB_REF_NAME}-"{x86,x64}.{zip,msi} )
+          for asset in "${assets[@]}"; do
+            if [[ ! -s "$asset" ]]; then
+              echo "::error::Missing release asset $asset"
+              exit 1
+            fi
+          done
+
+          tag_commit=$(gh api "repos/$GH_REPO/commits/$GITHUB_REF" --jq .sha)
+          if [[ "$tag_commit" != "$GITHUB_SHA" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME no longer points to the built commit"
+            exit 1
+          fi
+
+          # Look up drafts as well as published releases so a rerun can finish a partial upload.
+          releases=$(gh api "repos/$GH_REPO/releases?per_page=100" --paginate |
+            jq -sc --arg tag "$GITHUB_REF_NAME" '[.[][] | select(.tag_name == $tag) | .draft]')
+
+          case "$releases" in
+            '[true]')
+              gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
+              ;;
+            '[false]')
+              echo "Release $GITHUB_REF_NAME is already published."
+              ;;
+            '[]')
+              flags=()
+              if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+                flags+=( --prerelease )
+              fi
+              gh release create "$GITHUB_REF_NAME" "${assets[@]}" --verify-tag --draft \
+                --title "$GITHUB_REF_NAME" --generate-notes "${flags[@]}"
+              ;;
+            *)
+              echo "::error::Multiple releases found for $GITHUB_REF_NAME"
+              exit 1
+              ;;
+          esac
