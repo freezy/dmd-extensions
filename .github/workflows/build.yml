@@ -254,33 +254,53 @@ jobs:
             fi
           done
 
-          tag_commit=$(gh api "repos/$GH_REPO/commits/$GITHUB_REF" --jq .sha)
-          if [[ "$tag_commit" != "$GITHUB_SHA" ]]; then
-            echo "::error::Tag $GITHUB_REF_NAME no longer points to the built commit"
+          verify_tag_commit() {
+            local tag_commit
+            tag_commit=$(gh api "repos/$GH_REPO/commits/$GITHUB_REF" --jq .sha)
+            if [[ "$tag_commit" != "$GITHUB_SHA" ]]; then
+              echo "::error::Tag $GITHUB_REF_NAME no longer points to $GITHUB_SHA. Check any draft before publishing."
+              exit 1
+            fi
+          }
+
+          # Existing releases are read-only, even if a maintainer publishes a draft during this job.
+          releases=$(gh api "repos/$GH_REPO/releases?per_page=100" --paginate |
+            jq -sc --arg tag "$GITHUB_REF_NAME" '[.[][] | select(.tag_name == $tag)]')
+          release_count=$(jq 'length' <<< "$releases")
+          if (( release_count > 1 )); then
+            echo "::error::Multiple releases found for $GITHUB_REF_NAME"
             exit 1
           fi
 
-          # Look up drafts as well as published releases so a rerun can finish a partial upload.
-          releases=$(gh api "repos/$GH_REPO/releases?per_page=100" --paginate |
-            jq -sc --arg tag "$GITHUB_REF_NAME" '[.[][] | select(.tag_name == $tag) | .draft]')
-
-          case "$releases" in
-            '[true]')
-              gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
-              ;;
-            '[false]')
+          if (( release_count == 1 )); then
+            if [[ $(jq '.[0].draft' <<< "$releases") == false ]]; then
               echo "Release $GITHUB_REF_NAME is already published."
-              ;;
-            '[]')
-              flags=()
-              if [[ "$GITHUB_REF_NAME" == *-* ]]; then
-                flags+=( --prerelease )
+              exit 0
+            fi
+
+            verify_tag_commit
+            for asset in "${assets[@]}"; do
+              checksum=$(sha256sum "$asset")
+              if ! jq -e --arg name "${asset##*/}" --arg digest "sha256:${checksum%% *}" \
+                'any(.[0].assets[]; .name == $name and .state == "uploaded" and .digest == $digest)' \
+                <<< "$releases" > /dev/null; then
+                draft_url=$(jq -r '.[0].html_url' <<< "$releases")
+                echo "::error::Asset ${asset##*/} is missing or differs from this run. Inspect the existing draft at $draft_url."
+                exit 1
               fi
-              gh release create "$GITHUB_REF_NAME" "${assets[@]}" --verify-tag --draft \
-                --title "$GITHUB_REF_NAME" --generate-notes "${flags[@]}"
-              ;;
-            *)
-              echo "::error::Multiple releases found for $GITHUB_REF_NAME"
-              exit 1
-              ;;
-          esac
+            done
+            echo "The existing draft contains all four assets from this build."
+            exit 0
+          fi
+
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            flags+=( --prerelease )
+          fi
+          run_url="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
+          verify_tag_commit
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" --verify-tag --draft \
+            --title "$GITHUB_REF_NAME" --generate-notes \
+            --notes "Built from commit $GITHUB_SHA in [Actions run $GITHUB_RUN_ID]($run_url)." \
+            "${flags[@]}"
+          verify_tag_commit
