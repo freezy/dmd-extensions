@@ -243,14 +243,15 @@ namespace DmdExt.Common
 
 		private static IDestination ShowVirtualDmd(IConfiguration config)
 		{
-			var dmd = new VirtualDmd {
+			var dmd = new VirtualDmd(config) {
 				Left = config.VirtualDmd.Left,
 				Top = config.VirtualDmd.Top,
 				Width = config.VirtualDmd.Width,
 				Height = config.VirtualDmd.Height,
 				IgnoreAspectRatio = config.VirtualDmd.IgnoreAr
 			};
-			dmd.Setup(config as Configuration, config is Configuration iniConfig ? iniConfig.GameName : null);
+			var iniConfig = config as Configuration;
+			dmd.Setup(config, iniConfig?.GameName);
 			var thread = new Thread(() => {
 
 				// Create our context, and install it:

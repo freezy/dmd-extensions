@@ -229,6 +229,7 @@ if not exist "%25VPM_HOME%25" goto done
 if "$(Platform)"=="x64" (
     echo Copying $(TargetName).dll to %25VPM_HOME%25\$(TargetName)64.dll...
     copy /Y "$(TargetDir)$(TargetName).dll" "%25VPM_HOME%25\$(TargetName)64.dll"
+    copy /Y "$(TargetDir)$(TargetName).pdb" "%25VPM_HOME%25"
 ) else (
     echo Copying $(TargetName).dll to %25VPM_HOME%25...
     copy /Y "$(TargetDir)$(TargetName).dll" "%25VPM_HOME%25"
