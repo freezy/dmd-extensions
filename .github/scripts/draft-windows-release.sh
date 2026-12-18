@@ -1,23 +1,31 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-assets=( "release/dmdext-${GITHUB_REF_NAME}-"{x86,x64}.{zip,msi} )
-for asset in "${assets[@]}"; do
-  if [[ ! -s "$asset" ]]; then
-    echo "::error::Missing release asset $asset"
+names=( "dmdext-${RELEASE_TAG}-"{x86,x64}.{zip,msi} )
+declare -A digests
+for name in "${names[@]}"; do
+  asset="$ARTIFACT_DIR/$name"
+  if [[ ! -f "$asset" || ! -s "$asset" || -L "$asset" ]]; then
+    echo "::error::Invalid release asset $asset"
     exit 1
   fi
+  checksum=$(sha256sum "$asset")
+  digests[$name]="sha256:${checksum%% *}"
 done
+manifest=$(for name in "${names[@]}"; do
+  printf '%s %s\n' "$name" "${digests[$name]}"
+done | jq -Rnc '[inputs | split(" ") | {(.[0]): .[1]}] | add')
 
-run_url="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
-build_source="$GITHUB_SHA in [Actions run $GITHUB_RUN_ID]($run_url)."
-build_note="Built from commit $build_source"
+run_url="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$BUILD_RUN_ID"
+build_source="$BUILD_SHA in [Actions run $BUILD_RUN_ID]($run_url)."
+staging_note="Updating Windows packages from commit $build_source"
+completed_note="Built from commit $build_source"$'\n'"<!-- dmdext-windows-assets: $manifest -->"
 
 verify_tag_commit() {
   local tag_commit
-  tag_commit=$(gh api "repos/$GH_REPO/commits/$GITHUB_REF" --jq .sha) || return
-  if [[ "$tag_commit" != "$GITHUB_SHA" ]]; then
-    echo "::error::Tag $GITHUB_REF_NAME no longer points to $GITHUB_SHA. Check any draft before publishing." >&2
+  tag_commit=$(gh api "repos/$GH_REPO/commits/refs/tags/$RELEASE_TAG" --jq .sha) || return
+  if [[ "$tag_commit" != "$BUILD_SHA" ]]; then
+    echo "::error::Tag $RELEASE_TAG no longer points to $BUILD_SHA. Check any draft before publishing." >&2
     return 1
   fi
 }
@@ -26,26 +34,26 @@ read_draft() {
   local release
   verify_tag_commit || return
   release=$(gh api "$release_endpoint") || return
-  if ! jq -e --arg tag "$GITHUB_REF_NAME" '.draft and .tag_name == $tag' <<< "$release" > /dev/null; then
-    echo "::error::Release $release_id is no longer a draft for $GITHUB_REF_NAME." >&2
+  if ! jq -e --arg tag "$RELEASE_TAG" '.draft and .tag_name == $tag' <<< "$release" > /dev/null; then
+    echo "::error::Release $release_id is no longer a draft for $RELEASE_TAG." >&2
     return 1
   fi
   printf '%s\n' "$release"
 }
 
-has_all_assets() {
-  jq -e --args '
+verify_assets() {
+  jq -e --argjson expected "$1" '
     .assets as $uploaded |
-    all($ARGS.positional[]; . as $name |
-      any($uploaded[]; .name == $name and .state == "uploaded" and .size > 0))
-  ' "${assets[@]##*/}" > /dev/null
+    all($expected | to_entries[]; . as $file |
+      any($uploaded[]; .name == $file.key and .state == "uploaded" and .digest == $file.value))
+  ' > /dev/null
 }
 
 update_build_note() {
   local body updated_body
   body=$(jq -r '.body // ""' <<< "$1")
   updated_body=$(jq -nr --arg note "$2" --arg body "$body" '
-    $body | sub("^(Built from commit|Updating Windows packages from commit) [0-9a-f]{40} in \\[Actions run [0-9]+\\]\\([^\\r\\n]+\\)\\.(\\r?\\n)*"; "") |
+    $body | sub("^(Built from commit|Updating Windows packages from commit) [0-9a-f]{40} in \\[Actions run [0-9]+\\]\\([^\\r\\n]+\\)\\.(\\r?\\n)*(<!-- dmdext-windows-assets: [^\\r\\n]* -->(\\r?\\n)*)?"; "") |
     if . == "" then $note else $note + "\n\n" + . end
   ')
   if [[ "$updated_body" != "$body" ]]; then
@@ -55,49 +63,52 @@ update_build_note() {
 
 # GitHub's tag lookup omits drafts. Select the release once, then address its ID for all edits.
 releases=$(gh api "repos/$GH_REPO/releases?per_page=100" --paginate |
-  jq -sc --arg tag "$GITHUB_REF_NAME" '[.[][] | select(.tag_name == $tag)]')
+  jq -sc --arg tag "$RELEASE_TAG" '[.[][] | select(.tag_name == $tag)]')
 release_count=$(jq 'length' <<< "$releases")
 if (( release_count > 1 )); then
-  echo "::error::Multiple releases found for $GITHUB_REF_NAME"
+  echo "::error::Multiple releases found for $RELEASE_TAG"
   exit 1
 fi
 
 if (( release_count == 0 )); then
-  flags=()
-  if [[ "$GITHUB_REF_NAME" == *-* ]]; then
-    flags+=( --prerelease )
+  prerelease=false
+  if [[ "$RELEASE_TAG" == *-* ]]; then
+    prerelease=true
   fi
   verify_tag_commit
-  gh release create "$GITHUB_REF_NAME" "${assets[@]}" --verify-tag --draft \
-    --title "$GITHUB_REF_NAME" --generate-notes --notes "$build_note" "${flags[@]}"
-  verify_tag_commit
+  release_id=$(gh api --method POST "repos/$GH_REPO/releases" \
+    -f tag_name="$RELEASE_TAG" -f target_commitish="$BUILD_SHA" -f name="$RELEASE_TAG" \
+    -F draft=true -F prerelease="$prerelease" -F generate_release_notes=true -f body="$staging_note" --jq .id)
+elif [[ $(jq '.[0].draft' <<< "$releases") == false ]]; then
+  echo "Release $RELEASE_TAG is already published."
   exit 0
+else
+  release_id=$(jq -r '.[0].id' <<< "$releases")
 fi
 
-if [[ $(jq '.[0].draft' <<< "$releases") == false ]]; then
-  echo "Release $GITHUB_REF_NAME is already published."
-  exit 0
-fi
-
-release_id=$(jq -r '.[0].id' <<< "$releases")
 release_endpoint="repos/$GH_REPO/releases/$release_id"
 upload_url="https://uploads.github.com/$release_endpoint/assets"
 
 draft=$(read_draft)
-if jq -e --arg prefix "Built from commit $GITHUB_SHA in [Actions run " \
-  '(.body // "") | startswith($prefix)' <<< "$draft" > /dev/null &&
-  has_all_assets <<< "$draft"; then
-  echo "The draft already has all four assets for $GITHUB_SHA."
+recorded=$(jq -c --arg prefix "Built from commit $BUILD_SHA in [Actions run " '
+  (.body // "") | select(startswith($prefix)) | split("\n")[1] // "" |
+  rtrimstr("\r") | capture("^<!-- dmdext-windows-assets: (?<manifest>.*) -->$").manifest |
+  fromjson? | objects | select(all(.[]; type == "string" and test("^sha256:[0-9a-f]{64}$")))
+' <<< "$draft")
+# Rebuilt ZIPs and MSIs can differ byte for byte. Compare to the manifest from the successful upload.
+if [[ -n "$recorded" ]] &&
+  jq -e --argjson recorded "$recorded" 'keys == ($recorded | keys)' <<< "$manifest" > /dev/null &&
+  verify_assets "$recorded" <<< "$draft"; then
+  echo "Verified all four draft assets for $BUILD_SHA."
   exit 0
 fi
 
 # An interrupted replacement must never look like a complete build for the previous commit.
-update_build_note "$draft" "Updating Windows packages from commit $build_source"
+update_build_note "$draft" "$staging_note"
 
-for asset in "${assets[@]}"; do
-  name=${asset##*/}
-  checksum=$(sha256sum "$asset")
-  digest="sha256:${checksum%% *}"
+for name in "${names[@]}"; do
+  asset="$ARTIFACT_DIR/$name"
+  digest=${digests[$name]}
   draft=$(read_draft)
   existing=$(jq -c --arg name "$name" 'first(.assets[] | select(.name == $name)) // null' <<< "$draft")
   if jq -e --arg digest "$digest" '.state == "uploaded" and .digest == $digest' <<< "$existing" > /dev/null; then
@@ -120,9 +131,9 @@ for asset in "${assets[@]}"; do
 done
 
 draft=$(read_draft)
-if ! has_all_assets <<< "$draft"; then
-  echo "::error::Draft $release_id is missing Windows release assets."
+if ! verify_assets "$manifest" <<< "$draft"; then
+  echo "::error::Draft $release_id is missing one or more verified Windows assets."
   exit 1
 fi
-update_build_note "$draft" "$build_note"
+update_build_note "$draft" "$completed_note"
 verify_tag_commit

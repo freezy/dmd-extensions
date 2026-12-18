@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   build-windows:
+    if: ${{ !github.event.deleted }}
     runs-on: windows-latest
     permissions:
       actions: read
@@ -224,32 +225,3 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           overwrite: true
-
-  draft-release:
-    if: github.ref_type == 'tag' && !github.event.deleted
-    needs: build-windows
-    runs-on: ubuntu-latest
-    concurrency:
-      group: dmdext-draft-${{ github.ref }}
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          sparse-checkout: .github/scripts/draft-windows-release.sh
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: release-*
-          path: release
-          merge-multiple: true
-
-      - name: Attach ZIPs and MSIs to a draft release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: bash .github/scripts/draft-windows-release.sh
