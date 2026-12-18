@@ -496,7 +496,7 @@ namespace LibDmd.Frame
 					}
 
 					// perf: if no flipping these cases can easily done on the byte array directly
-					if (!renderGraph.FlipHorizontally && !renderGraph.FlipVertically) {
+					if (!renderGraph.FlipHorizontally && !renderGraph.FlipVertically && renderGraph.Resize == LibDmd.Input.ResizeMode.Fit) {
 						// copy whole block if only vertical padding
 						if (Dimensions.Width == targetDim.Width && Dimensions.Height < targetDim.Height) {
 							return Update(targetDim, CenterVertically(targetDim, Data, BytesPerPixel), BitLength);
@@ -540,7 +540,7 @@ namespace LibDmd.Frame
 					targetDim = multiDest != null ? GetTargetDimensions(multiDest) : Dimensions;
 				}
 
-				if (rotation == 0) {
+				if (rotation == 0) { 
 					if (Dimensions == targetDim) {
 						// just flip
 						Data = TransformationUtil.Flip(Dimensions, BytesPerPixel, Data, renderGraph.FlipHorizontally, renderGraph.FlipVertically);
@@ -548,7 +548,7 @@ namespace LibDmd.Frame
 					}
 
 					// perf: if no flipping these cases can easily done on the byte array directly
-					if (!renderGraph.FlipHorizontally && !renderGraph.FlipVertically) {
+					if (!renderGraph.FlipHorizontally && !renderGraph.FlipVertically && renderGraph.Resize == LibDmd.Input.ResizeMode.Fit) {
 						// copy whole block if only vertical padding
 						if (Dimensions.Width == targetDim.Width && Dimensions.Height < targetDim.Height) {
 							return Update(targetDim, CenterVertically(targetDim, Data, BytesPerPixel), BitLength);
@@ -560,7 +560,6 @@ namespace LibDmd.Frame
 						}
 					}
 				}
-
 #if !LIBDMD_CORE
 				// resize
 				var bmp = ImageUtil.ConvertFromRgb24(Dimensions, Data);
@@ -590,25 +589,10 @@ namespace LibDmd.Frame
 					targetDim = multiDest != null ? GetTargetDimensions(multiDest) : Dimensions;
 				}
 
-				if (rotation == 0) {
-					if (Dimensions == targetDim) {
-						// just flip
-						Data = TransformationUtil.Flip(Dimensions, BytesPerPixel, Data, renderGraph.FlipHorizontally, renderGraph.FlipVertically);
-						return this;
-					}
-
-					// perf: if no flipping these cases can easily done on the byte array directly
-					if (!renderGraph.FlipHorizontally && !renderGraph.FlipVertically) {
-						// copy whole block if only vertical padding
-						if (Dimensions.Width == targetDim.Width && Dimensions.Height < targetDim.Height) {
-							return Update(targetDim, CenterVertically(targetDim, Data, BytesPerPixel), BitLength);
-						}
-
-						// copy line by line if centering image
-						if (Dimensions.FitsInto(targetDim)) {
-							return Update(targetDim, CenterFrame(targetDim, Data, BytesPerPixel), BitLength);
-						}
-					}
+				if (rotation == 0 && Dimensions == targetDim) {
+					// just flip
+					Data = TransformationUtil.Flip(Dimensions, BytesPerPixel, Data, renderGraph.FlipHorizontally, renderGraph.FlipVertically);
+					return this;
 				}
 #if !LIBDMD_CORE
 				// resize
