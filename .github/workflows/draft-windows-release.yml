@@ -1,0 +1,86 @@
+name: Draft Windows Release
+
+on:
+  workflow_run:
+    workflows: [Build and Package]
+    types: [completed]
+
+env:
+  GH_REPO: ${{ github.repository }}
+  RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+  BUILD_SHA: ${{ github.event.workflow_run.head_sha }}
+  BUILD_RUN_ID: ${{ github.event.workflow_run.id }}
+
+jobs:
+  select-artifacts:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.path == '.github/workflows/build.yml' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      startsWith(github.event.workflow_run.head_branch, 'v')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      ids: ${{ steps.artifacts.outputs.ids }}
+    steps:
+      - name: Select the release artifacts from the completed build
+        id: artifacts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*)?$ ]]; then
+            exit 0
+          fi
+          matches=$(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN_ID/artifacts?per_page=100" --paginate |
+            jq -sc '[.[].artifacts[] | select(.name == "release-x86" or .name == "release-x64")]')
+          if [[ "$matches" == '[]' ]]; then
+            echo "This build has no release artifacts."
+            exit 0
+          fi
+          ids=$(jq -er '
+            select(map(.name) | sort == ["release-x64", "release-x86"]) |
+            select(all(.[]; .expired == false)) | map(.id) | join(",")
+          ' <<< "$matches")
+          tag_commit=$(gh api "repos/$GH_REPO/commits/refs/tags/$RELEASE_TAG" --jq .sha)
+          if [[ "$tag_commit" != "$BUILD_SHA" ]]; then
+            echo "A newer push moved $RELEASE_TAG away from this build."
+            exit 0
+          fi
+          echo "ids=$ids" >> "$GITHUB_OUTPUT"
+
+  draft-release:
+    needs: select-artifacts
+    if: needs.select-artifacts.outputs.ids != ''
+    runs-on: ubuntu-latest
+    concurrency:
+      group: dmdext-draft-${{ github.event.workflow_run.head_branch }}
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # workflow_run provides the default branch commit. Only that commit supplies the release script.
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/scripts/draft-windows-release.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.select-artifacts.outputs.ids }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          path: ${{ runner.temp }}/windows-release
+          merge-multiple: true
+
+      - name: Attach ZIPs and MSIs to a draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_DIR: ${{ runner.temp }}/windows-release
+        run: bash .github/scripts/draft-windows-release.sh
