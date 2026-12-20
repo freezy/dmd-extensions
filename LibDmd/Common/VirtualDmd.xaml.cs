@@ -12,16 +12,37 @@ namespace LibDmd.Common
 	/// </summary>
 	public partial class VirtualDmd : VirtualDisplay
 	{
+		/// <summary>
+		/// Dmd (the name comes from the .xaml file) gets instantiated by WPF
+		/// during initializeComponent() and it is a VirtualDmdControl object.
+		/// Here he calls it VirtualControl and declares it as a
+		/// simple IVirtualControl interface just to confuse us.  This is the
+		/// destination that gets passed in the dmdframe pipe to control
+		/// transformations and rendering.
+		/// </summary>
 		public override IVirtualControl VirtualControl => Dmd;
 
 		private IConfiguration _config;
 		private VirtualDmdConfig _dmdConfig;
 		private IDisposable _settingSubscription;
 
-		public VirtualDmd()
+		public VirtualDmd(IConfiguration config)
 		{
 			InitializeComponent();
 			Initialize();
+
+			var rotation = int.Parse(config.VirtualDmd.Rotation.Replace("auto", ""));
+			bool auto = config.VirtualDmd.Rotation.StartsWith("auto");
+			Dmd.Rotation = auto ? (Height > Width ? rotation : 0) : rotation;
+		}
+		/// <summary>
+		/// If autorotate is on, set the rotation value
+		/// </summary>
+		protected override void SetPortrait(bool portrait)
+		{
+			if (_config != null && _config.VirtualDmd.Rotation.StartsWith("auto")) {
+				Dmd.Rotation = portrait ? int.Parse(_config.VirtualDmd.Rotation.Replace("auto", "")) : 0;
+			} 
 		}
 
 		public void Setup(IConfiguration config = null, string gameName = null)

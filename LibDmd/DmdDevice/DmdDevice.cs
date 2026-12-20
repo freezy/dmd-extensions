@@ -914,10 +914,10 @@ namespace LibDmd.DmdDevice
 			// launch a thread for the virtual DMD window event handler
 			var dmdThread = new Thread(() => {
 
-				// create the virtual DMD window and create the render graphs
-				if (_config.VirtualDmd.Enabled) {
-					_virtualDmd = new VirtualDmd();
-					_virtualDmd.Setup(_config, _gameName);
+			// create the virtual DMD window and create the render graphs
+			if (_config.VirtualDmd.Enabled) {
+				_virtualDmd = new VirtualDmd(_config);
+				_virtualDmd.Setup(_config, _gameName);
 				}
 
 				SetupGraphs();

@@ -109,9 +109,12 @@ namespace LibDmd.Common
 			}
 		}
 
+		// Defined in VirtualDmd to implement auto-rotation
+		protected abstract void SetPortrait(bool portrait);
 		private void LocationChanged_Event(object sender, EventArgs e)
 		{
 			PositionChanged.OnNext(new VirtualDisplayPosition(Left, Top, Width, Height));
+			SetPortrait(Height > Width);
 		}
 
 		public static Point GetMousePosition() // mouse position relative to screen

@@ -75,6 +75,7 @@ namespace LibDmd.Test
 		public double Top { get; set; }
 		public double Width { get; set; }
 		public double Height { get; set; }
+		public string Rotation { get; set; }
 		public bool HasGameOverride(string key) => false;
 		public DmdStyle Style { get; set; }
 	}
@@ -103,7 +104,7 @@ namespace LibDmd.Test
 		public bool Enabled { get; set; }
 		public string Port { get; set; }
 	}
-	
+
 	public class TestZeDMDConfig : IZeDMDConfig
 	{
 		public bool Enabled { get; set; }
