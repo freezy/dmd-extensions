@@ -21,7 +21,7 @@
 param(
   [string]$Version = "0.1.0-dev",
   [string]$SerumVersion = "3.0.0",
-  [string]$ZedmdVersion = "0.11.0",
+  [string]$ZedmdVersion = "0.12.0",
   [switch]$SkipFetch,
   [switch]$Push,
   [string]$ApiKey,

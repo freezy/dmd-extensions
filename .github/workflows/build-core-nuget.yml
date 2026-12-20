@@ -29,7 +29,7 @@ on:
 
 env:
   SERUM_VERSION: "3.0.0"
-  ZEDMD_VERSION: "0.11.0"
+  ZEDMD_VERSION: "0.12.0"
 
 jobs:
   test:
