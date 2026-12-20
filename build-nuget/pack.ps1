@@ -20,8 +20,6 @@
 [CmdletBinding()]
 param(
   [string]$Version = "0.1.0-dev",
-  [string]$SerumVersion = "3.0.0",
-  [string]$ZedmdVersion = "0.11.0",
   [switch]$SkipFetch,
   [switch]$Push,
   [string]$ApiKey,
@@ -38,9 +36,7 @@ New-Item -ItemType Directory -Force -Path $artifacts | Out-Null
 
 # 1. Stage native binaries -----------------------------------------------------------------
 if (-not $SkipFetch) {
-  Write-Host "==> Fetching native binaries (libserum $SerumVersion, libzedmd $ZedmdVersion)" -ForegroundColor Cyan
-  $env:SERUM_VERSION = $SerumVersion
-  $env:ZEDMD_VERSION = $ZedmdVersion
+  Write-Host "==> Fetching native binaries" -ForegroundColor Cyan
   & bash "$repo/build-nuget/fetch-natives.sh"
   if ($LASTEXITCODE -ne 0) { throw "fetch-natives.sh failed" }
 }

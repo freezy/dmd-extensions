@@ -26,12 +26,15 @@ Unity integrations restore `LibDmd.Core` and `LibDmd.Core.Unity` at the same ver
 
 Binaries are downloaded from the upstream GitHub releases:
 
-- **libserum** — https://github.com/PPUC/libserum/releases (default `SERUM_VERSION=3.0.0`)
-- **libzedmd** — https://github.com/PPUC/libzedmd/releases (default `ZEDMD_VERSION=0.11.0`)
+- **libserum** — https://github.com/PPUC/libserum/releases
+- **libzedmd** — https://github.com/PPUC/libzedmd/releases
+
+`SERUM_VERSION` and `ZEDMD_VERSION` are set in one file, `build-nuget/natives-sources.sh`, and both
+scripts read them from there. Setting either as an environment variable overrides it for one run.
 
 > Keep these in sync with the C# wrappers (`Converter/Serum`, `Output/ZeDMD`). The Windows DLLs
 > committed under `LibDmd/Costura64` (used by the legacy WPF product) may be a different build —
-> bump the versions here when you update those.
+> bump the versions when you update those.
 
 ## Build locally
 
@@ -59,3 +62,7 @@ To publish an existing tag, run the workflow from the default branch and supply 
 - `native/nuget/targets/*.targets` — copy the native libs next to the consumer output (best-effort
   for non-RID builds; RID publish & Unity resolve them on their own)
 - `native/nuget/runtimes/` — staging dir populated by `fetch-natives.sh` (git-ignored)
+- `build-nuget/natives-sources.sh` — the versions to download, asset names and release URLs, sourced
+  by the two scripts below
+- `build-nuget/natives.sha256` — one recorded value per archive, keyed by file name
+- `build-nuget/update-digests.sh` — rewrites that record for the versions in `natives-sources.sh`
