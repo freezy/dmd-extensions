@@ -18,8 +18,16 @@ done | jq -Rnc '[inputs | split(" ") | {(.[0]): .[1]}] | add')
 
 run_url="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$BUILD_RUN_ID"
 build_source="$BUILD_SHA in [Actions run $BUILD_RUN_ID]($run_url)."
-staging_note="Updating Windows packages from commit $build_source"
-completed_note="Built from commit $build_source"$'\n'"<!-- dmdext-windows-assets: $manifest -->"
+tag_marker="<!-- dmdext-windows-tag: $RELEASE_TAG -->"
+staging_note="Updating Windows packages from commit $build_source"$'\n'"$tag_marker"
+completed_note="Built from commit $build_source"$'\n'"<!-- dmdext-windows-assets: $manifest -->"$'\n'"$tag_marker"
+
+# GitHub can expose a draft with a temporary untagged name.
+# shellcheck disable=SC2016
+matches_tag='(.tag_name == $tag or (
+  .draft and (.tag_name | startswith("untagged-")) and
+  ((.body // "") | split("\n") | any(.[]; rtrimstr("\r") == $marker))
+))'
 
 verify_tag_commit() {
   local tag_commit
@@ -34,7 +42,8 @@ read_draft() {
   local release
   verify_tag_commit || return
   release=$(gh api "$release_endpoint") || return
-  if ! jq -e --arg tag "$RELEASE_TAG" '.draft and .tag_name == $tag' <<< "$release" > /dev/null; then
+  if ! jq -e --arg tag "$RELEASE_TAG" --arg marker "$tag_marker" \
+    ".draft and $matches_tag" <<< "$release" > /dev/null; then
     echo "::error::Release $release_id is no longer a draft for $RELEASE_TAG." >&2
     return 1
   fi
@@ -49,21 +58,34 @@ verify_assets() {
   ' > /dev/null
 }
 
+update_draft() {
+  local release
+  verify_tag_commit
+  release=$(gh api --method PATCH "$release_endpoint" \
+    -f tag_name="$RELEASE_TAG" -f target_commitish="$BUILD_SHA" "$@")
+  if ! jq -e --arg tag "$RELEASE_TAG" '.draft and .tag_name == $tag' <<< "$release" > /dev/null; then
+    echo "::error::GitHub did not retain $RELEASE_TAG on draft $release_id."
+    return 1
+  fi
+}
+
 update_build_note() {
   local body updated_body
   body=$(jq -r '.body // ""' <<< "$1")
   updated_body=$(jq -nr --arg note "$2" --arg body "$body" '
-    $body | sub("^(Built from commit|Updating Windows packages from commit) [0-9a-f]{40} in \\[Actions run [0-9]+\\]\\([^\\r\\n]+\\)\\.(\\r?\\n)*(<!-- dmdext-windows-assets: [^\\r\\n]* -->(\\r?\\n)*)?"; "") |
+    $body | sub("^(Built from commit|Updating Windows packages from commit) [0-9a-f]{40} in \\[Actions run [0-9]+\\]\\([^\\r\\n]+\\)\\.(\\r?\\n)*(<!-- dmdext-windows-(assets|tag): [^\\r\\n]* -->(\\r?\\n)*)*"; "") |
     if . == "" then $note else $note + "\n\n" + . end
   ')
   if [[ "$updated_body" != "$body" ]]; then
-    gh api --method PATCH "$release_endpoint" -f body="$updated_body" --silent
+    update_draft -f body="$updated_body"
+  elif [[ $(jq -r '.tag_name' <<< "$1") != "$RELEASE_TAG" ]]; then
+    update_draft
   fi
 }
 
 # GitHub's tag lookup omits drafts. Select the release once, then address its ID for all edits.
 releases=$(gh api "repos/$GH_REPO/releases?per_page=100" --paginate |
-  jq -sc --arg tag "$RELEASE_TAG" '[.[][] | select(.tag_name == $tag)]')
+  jq -sc --arg tag "$RELEASE_TAG" --arg marker "$tag_marker" "[.[][] | select($matches_tag)]")
 release_count=$(jq 'length' <<< "$releases")
 if (( release_count > 1 )); then
   echo "::error::Multiple releases found for $RELEASE_TAG"
@@ -99,6 +121,9 @@ recorded=$(jq -c --arg prefix "Built from commit $BUILD_SHA in [Actions run " '
 if [[ -n "$recorded" ]] &&
   jq -e --argjson recorded "$recorded" 'keys == ($recorded | keys)' <<< "$manifest" > /dev/null &&
   verify_assets "$recorded" <<< "$draft"; then
+  if [[ $(jq -r '.tag_name' <<< "$draft") != "$RELEASE_TAG" ]]; then
+    update_draft
+  fi
   echo "Verified all four draft assets for $BUILD_SHA."
   exit 0
 fi
