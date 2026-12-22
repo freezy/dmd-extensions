@@ -205,10 +205,10 @@ namespace LibDmd
 		/// <returns>This frame, transformed.</returns>
 		public ColoredFrame Transform(RenderGraph renderGraph, IFixedSizeDestination fixedDest, IMultiSizeDestination multiDest)
 		{
-			var targetDim = GetTargetDimensions(fixedDest, multiDest);
+			var targetDim = GetTargetDimensions(Dimensions, fixedDest, multiDest);
 
 			// for dynamic or equal target dimensions, just flip
-			if (targetDim == Dimensions.Dynamic || targetDim == Dimensions) {
+			if (targetDim == Dimensions) {
 				return Update(TransformationUtil.Flip(Dimensions, BytesPerPixel, Data, renderGraph.FlipHorizontally, renderGraph.FlipVertically));
 			}
 

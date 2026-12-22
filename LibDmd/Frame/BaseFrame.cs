@@ -8,10 +8,10 @@ namespace LibDmd.Frame
 	{
 		public Dimensions Dimensions { get; protected set; }
 
-		protected Dimensions GetTargetDimensions(IFixedSizeDestination fixedDest, IMultiSizeDestination multiDest)
+		protected Dimensions GetTargetDimensions(Dimensions dim, IFixedSizeDestination fixedDest, IMultiSizeDestination multiDest)
 		{
 			if (fixedDest == null && multiDest == null) {
-				return Dimensions.Dynamic;
+				return dim;
 			}
 		
 			if (fixedDest != null) {

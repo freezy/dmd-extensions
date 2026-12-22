@@ -96,6 +96,8 @@ namespace LibDmd.Common
 		{
 			using (Profiler.Start("TransformationUtil.Flip")) {
 
+				destDim = destDim == Dimensions.Dynamic ? bmp.Dimensions() : destDim;
+
 				if (bmp.Dimensions() == destDim && !flipHorizontally && !flipVertically) {
 					return bmp;
 				}

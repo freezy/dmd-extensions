@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 #if !LIBDMD_CORE
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -79,9 +79,9 @@ namespace LibDmd.Frame
 
 		public BmpFrame Transform(RenderGraph renderGraph, IFixedSizeDestination fixedDest, IMultiSizeDestination multiDest)
 		{
-			var targetDim = GetTargetDimensions(fixedDest, multiDest);
-			var mustResize = targetDim != Dimensions.Dynamic && Dimensions != targetDim;
-			if (!mustResize && !renderGraph.FlipHorizontally && !renderGraph.FlipVertically) {
+			var targetDim = GetTargetDimensions(Dimensions, fixedDest, multiDest);
+
+			if (targetDim == Dimensions && !renderGraph.FlipHorizontally && !renderGraph.FlipVertically) {
 				return this;
 			}
 			return Transform(targetDim, renderGraph.Resize, renderGraph.FlipHorizontally, renderGraph.FlipVertically);
