@@ -8,33 +8,39 @@ namespace LibDmd.Frame
 	{
 		public Dimensions Dimensions { get; protected set; }
 
-		protected Dimensions GetTargetDimensions(IFixedSizeDestination fixedDest, IMultiSizeDestination multiDest)
+		protected Dimensions GetTargetDimensions(Dimensions dim, IFixedSizeDestination fixedDest, IMultiSizeDestination multiDest)
 		{
 			if (fixedDest == null && multiDest == null) {
-				return Dimensions.Dynamic;
+				return dim;
 			}
-		
+
 			if (fixedDest != null) {
 				return fixedDest.FixedSize;
 			}
-		
-			var nextLargerDim = Dimensions.Dynamic;
-			var maxDim = Dimensions.Dynamic;
-			foreach (var multiDim in multiDest.Sizes) {
-				if (Dimensions == multiDim) {
-					return multiDim;
+
+			// Pick the smallest available size that is greater than or equal
+			// to dim.  Pick the largest available size if none are.
+			Dimensions? maxDim = null;
+			Dimensions? nextLargerDim = null;
+			foreach (var multiDim in multiDest.Sizes)
+			{
+				if (multiDim == dim || multiDim == Dimensions.Dynamic) {
+					// Perfect match
+					return dim;
 				}
-		
-				if (Dimensions < multiDim && multiDim > nextLargerDim) {
+
+				if (dim.FitsInto(multiDim) && (nextLargerDim == null || multiDim < nextLargerDim)) {
 					nextLargerDim = multiDim;
 				}
-		
-				if (multiDim > maxDim) {
-					maxDim = multiDim;
-				}
+
+				maxDim = maxDim == null || multiDim > maxDim ? multiDim : maxDim;
 			}
-		
-			return nextLargerDim == Dimensions.Dynamic ? maxDim : nextLargerDim;
+			if (maxDim == null) {
+				// multiDest.Sizes was empty.
+				// Maybe we should throw here...
+				return dim;
+			}
+			return nextLargerDim ?? maxDim.Value;
 		}
 		
 		public byte[] CenterFrame(Dimensions targetDim, byte[] data, int bytesPerPixel)

@@ -36,6 +36,7 @@ namespace DmdExt.Test
 			bmp.BeginInit();
 			bmp.UriSource = new Uri("pack://application:,,,/dmdext;component/Test/TestImage.png");
 			bmp.EndInit();
+			bmp.Freeze(); // We wont be modifying this bitmap, so make it cross-thread accessible.
 
 			// chain them up
 			if (_config.VirtualAlphaNumericDisplay.Enabled) {

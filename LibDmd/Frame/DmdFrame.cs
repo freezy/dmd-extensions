@@ -482,8 +482,9 @@ namespace LibDmd.Frame
 			using (Profiler.Start("DmdFrame.TransformGray")) {
 
 				var bytesPerPixel = BytesPerPixel;
-				var targetDim = GetTargetDimensions(fixedDest, multiDest);
-				if (targetDim == Dimensions.Dynamic || Dimensions == targetDim) {
+				var targetDim = GetTargetDimensions(Dimensions, fixedDest, multiDest);
+
+				if (targetDim == Dimensions) {
 					// just flip
 					Data = TransformationUtil.Flip(Dimensions, bytesPerPixel, Data, renderGraph.FlipHorizontally, renderGraph.FlipVertically);
 					return this;
